@@ -43,6 +43,27 @@ class ExcelWriter:
         engine_kwargs: Mapping[str, Any] | None = None,
         **kwargs: Any,
     ) -> None:
+        """Create or wrap an Excel workbook writer.
+
+        Parameters
+        ----------
+        file_path:
+            Output path (``str`` / ``PathLike``), in-memory ``io.BytesIO``, or an existing
+            ``pandas.ExcelWriter``, :class:`ExcelWriter`, :class:`Sheet`, :class:`Table`, or :class:`Chart`.
+        date_format:
+            Default Excel number format for ``datetime.date`` cells (e.g. ``'yyyy-mm-dd'``).
+        datetime_format:
+            Default Excel number format for ``datetime.datetime`` cells.
+        sheetname:
+            Optional initial worksheet name to create immediately.
+        kwargs_sheet:
+            Keyword arguments forwarded to :meth:`add_sheet` when *sheetname* is given.
+        theme:
+            Built-in theme name (``'modern_blue'``, ``'slate'``, ``'forest'``, ``'warm'``)
+            or custom :class:`~pdexcel.themes.Theme` instance.
+        engine_kwargs:
+            Keyword arguments passed to ``xlsxwriter.Workbook`` via ``pandas.ExcelWriter``.
+        """
         from pdexcel.chart import Chart as ChartCls
         from pdexcel.table import Table as TableCls
 

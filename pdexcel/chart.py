@@ -46,6 +46,20 @@ class Chart:
         *args: Any,
         **kwargs: Any,
     ) -> None:
+        """Create a chart bound to *table* and configure legend and major gridlines.
+
+        Parameters
+        ----------
+        table:
+            Source :class:`~pdexcel.table.Table` supplying cell references for series.
+        chart_name:
+            Logical identifier for the chart within the table/sheet registry.
+        legend_pars:
+            ``None`` (default bottom legend), ``False`` (hide legend), or a dict of options
+            forwarded to :meth:`set_legend`.
+        *args, **kwargs:
+            Forwarded to :meth:`insert_chart`.
+        """
         self.table: Table = table
         self.sheet: Sheet = table.sheet  # type: ignore[assignment]
         self.chart_name: str | None = chart_name
@@ -90,7 +104,22 @@ class Chart:
         cm: ColorMap | None = None,
         set_all: bool = False,
     ) -> dict[str, Any]:
-        """Assign the next color from *cm* to ``fill`` and/or ``line`` entries in *series_pars*."""
+        """Assign the next color from *cm* to ``fill`` and/or ``line`` entries in *series_pars*.
+
+        Parameters
+        ----------
+        series_pars:
+            Series options dictionary passed to ``xlsxwriter.chart.Chart.add_series``.
+        cm:
+            Color cycling iterator; defaults to the chart's internal :class:`ColorMap`.
+        set_all:
+            If ``True``, assign color even when neither ``fill`` nor ``line`` is present yet.
+
+        Returns
+        -------
+        dict[str, Any]
+            Updated *series_pars* dictionary.
+        """
         palette = cm if cm is not None else self._cm
         fill_dict = series_pars.get("fill")
         line_dict = series_pars.get("line")
@@ -163,7 +192,54 @@ class Chart:
         insert: bool = True,
         **kwargs: Any,
     ) -> Any:
-        """Create and optionally insert an ``xlsxwriter`` chart into the worksheet."""
+        """Create and optionally insert an ``xlsxwriter`` chart into the worksheet.
+
+        Parameters
+        ----------
+        loc_chart:
+            Anchor cell as ``(row, col)``, ``(row, None, col, None)``, or :class:`CellRange`.
+        index_col:
+            ``True`` to use the table index as categories, ``False`` to omit categories,
+            a column label (``str``/``tuple``), or a 0-based column position (``int``).
+        chart_col:
+            Column label or sequence of column labels to plot; ``None`` plots all data columns.
+        chart_type:
+            Excel chart type (``'line'``, ``'column'``, ``'bar'``, ``'area'``, ``'pie'``,
+            ``'doughnut'``, ``'scatter'``, ``'stock'``, ``'radar'``).
+        title:
+            Chart title string or ``xlsxwriter`` title options dict.
+        chart_style:
+            Optional Excel built-in chart style ID (1–48).
+        y_axis_name, x_axis_name:
+            Axis title string or ``xlsxwriter`` axis options dict.
+        x_scale, y_scale:
+            Horizontal/vertical scale multipliers (default ``1.5`` when *width*/*height* are unset).
+        x_offset, y_offset:
+            Pixel offsets from the anchor cell.
+        legend_pars:
+            Retained for signature parity; legend is configured via :meth:`__init__` / :meth:`set_legend`.
+        series_pars:
+            Extra options merged into every ``add_series`` call (deep-copied per series).
+        colormap:
+            Built-in palette name, matplotlib colormap name, or custom hex color list.
+        subtype:
+            Optional chart subtype (e.g. ``'stacked'``, ``'percent_stacked'``).
+        width, height:
+            Explicit chart dimensions in pixels.
+        y2_axis:
+            If ``True``, bind all series to the secondary Y-axis (useful before :meth:`combine`).
+        data_labels:
+            ``True`` for sensible defaults (values, or percentages for pie/doughnut), or an
+            ``xlsxwriter`` data labels dict.
+        insert:
+            If ``False``, build the chart object without inserting it onto the worksheet
+            (intended for secondary charts passed to :meth:`combine`).
+
+        Returns
+        -------
+        xlsxwriter.chart.Chart
+            The underlying ``xlsxwriter`` chart object.
+        """
         _ = legend_pars  # Handled in __init__; accepted here for backwards signature parity
 
         if colormap is None:
@@ -344,7 +420,30 @@ class Chart:
         trendline: str | Mapping[str, Any] | None = None,
         series_pars: Mapping[str, Any] | None = None,
     ) -> Chart:
-        """Append an additional data series (from the same or another Table) to this chart."""
+        """Append an additional data series (from the same or another Table) to this chart.
+
+        Parameters
+        ----------
+        table:
+            Source :class:`~pdexcel.table.Table`.
+        column:
+            Column label in *table* providing the series values.
+        index_col:
+            Categories reference mode (``True``, ``False``, column name, or column index).
+        y2_axis:
+            If ``True``, plot this series on the secondary Y-axis.
+        data_labels:
+            Optional data label settings for this series.
+        trendline:
+            Trendline type string (e.g. ``'linear'``, ``'exponential'``) or options dict.
+        series_pars:
+            Additional ``xlsxwriter`` ``add_series`` options.
+
+        Returns
+        -------
+        Chart
+            ``self`` for method chaining.
+        """
         sp: dict[str, Any] = deepcopy(dict(series_pars)) if series_pars is not None else {}
         categories_ref = self._resolve_categories(table, index_col)
         if categories_ref is not None and "categories" not in sp:
@@ -451,7 +550,27 @@ class Chart:
         layout: Mapping[str, Any] | None = None,
         **kwargs: Any,
     ) -> Chart:
-        """Set chart legend options."""
+        """Set chart legend options.
+
+        Parameters
+        ----------
+        none:
+            Set ``True`` to hide the legend completely.
+        position:
+            Legend placement (``'bottom'``, ``'top'``, ``'left'``, ``'right'``,
+            ``'overlay_left'``, ``'overlay_right'``, or ``'none'``).
+        font:
+            Font property dict (e.g. ``{'size': 10, 'bold': True}``).
+        delete_series:
+            0-based indices of series to omit from the legend.
+        layout:
+            Manual relative position dict ``{'x', 'y', 'width', 'height'}``.
+
+        Returns
+        -------
+        Chart
+            ``self`` for method chaining.
+        """
         opts = dict(kwargs)
         if none is not None:
             opts["none"] = none
@@ -477,7 +596,26 @@ class Chart:
         axis: str = "y",
         **kwargs: Any,
     ) -> Chart:
-        """Set major gridlines for the specified axis while preserving axis labels/options."""
+        """Set major gridlines for the specified axis while preserving axis labels/options.
+
+        Parameters
+        ----------
+        visible:
+            Show or hide major gridlines.
+        color:
+            Gridline hex color (default ``'#D9D9D9'``).
+        width:
+            Optional line width in points.
+        transparency:
+            Optional transparency percentage (1–100).
+        axis:
+            Target axis: ``'y'`` or ``'x'``.
+
+        Returns
+        -------
+        Chart
+            ``self`` for method chaining.
+        """
         line_opts: dict[str, Any] = dict(kwargs)
         line_opts["color"] = color
         if width is not None:

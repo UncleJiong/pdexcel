@@ -29,7 +29,22 @@ def unique_name(
     prefix: str = "item",
     existing: Collection[str] | None = None,
 ) -> str:
-    """Return *name* if unused in *existing*, otherwise append an incrementing numeric suffix."""
+    """Return *name* if unused in *existing*, otherwise append an incrementing numeric suffix.
+
+    Parameters
+    ----------
+    name:
+        Preferred name. When ``None`` or already present in *existing*, a numeric suffix is added.
+    prefix:
+        Base prefix used when *name* is ``None``.
+    existing:
+        Collection of already allocated names to avoid colliding with.
+
+    Returns
+    -------
+    str
+        A unique name not present in *existing*.
+    """
     keys = existing if existing is not None else ()
     if name is not None:
         if name not in keys:
@@ -95,7 +110,19 @@ class CellRange:
         return (self.row_start, self.row_end, self.col_start, self.col_end)
 
     def shift(self, row_offset: int = 0, col_offset: int = 0) -> CellRange:
-        """Return a new CellRange shifted by *(row_offset, col_offset)*."""
+        """Return a new :class:`CellRange` shifted by *(row_offset, col_offset)*.
+
+        Parameters
+        ----------
+        row_offset:
+            Number of rows to shift (positive moves downward).
+        col_offset:
+            Number of columns to shift (positive moves right).
+
+        Returns
+        -------
+        CellRange
+        """
         return CellRange(
             self.row_start + row_offset,
             self.row_end + row_offset,
@@ -104,11 +131,31 @@ class CellRange:
         )
 
     def with_rows(self, row_start: int, row_end: int) -> CellRange:
-        """Return a new CellRange with updated row bounds."""
+        """Return a new :class:`CellRange` with updated inclusive row bounds.
+
+        Parameters
+        ----------
+        row_start, row_end:
+            0-indexed inclusive start and end rows.
+
+        Returns
+        -------
+        CellRange
+        """
         return CellRange(row_start, row_end, self.col_start, self.col_end)
 
     def with_cols(self, col_start: int, col_end: int) -> CellRange:
-        """Return a new CellRange with updated column bounds."""
+        """Return a new :class:`CellRange` with updated inclusive column bounds.
+
+        Parameters
+        ----------
+        col_start, col_end:
+            0-indexed inclusive start and end columns.
+
+        Returns
+        -------
+        CellRange
+        """
         return CellRange(self.row_start, self.row_end, col_start, col_end)
 
     def intersects(self, other: CellRange) -> bool:
@@ -127,7 +174,21 @@ class CellRange:
         absolute: bool = False,
         collapse_single: bool = False,
     ) -> str:
-        """Format this range as an Excel A1 reference string."""
+        """Format this range as an Excel A1 reference string.
+
+        Parameters
+        ----------
+        sheetname:
+            Optional worksheet name to prepend (quoted automatically when needed).
+        absolute:
+            If ``True``, emit absolute references such as ``$A$1:$C$5``.
+        collapse_single:
+            If ``True`` and this range is a single cell, return ``A1`` instead of ``A1:A1``.
+
+        Returns
+        -------
+        str
+        """
         prefix = format_sheet_prefix(sheetname)
         if collapse_single and self.is_single_cell:
             cell = xu.xl_rowcol_to_cell(
@@ -157,9 +218,23 @@ def range_to_xl(
     col_end: int | None = None,
     sheetname: str | None = None,
 ) -> str:
-    """Convert 0-indexed row/col coordinates to an Excel range string.
+    """Convert 0-indexed row/col coordinates to an Excel A1 range string.
 
     Supports columns beyond Z (e.g., 26 -> ``AA``) and partial references.
+
+    Parameters
+    ----------
+    row_start, row_end:
+        0-indexed start/end row numbers, or ``None`` to omit.
+    col_start, col_end:
+        0-indexed start/end column numbers, or ``None`` to omit.
+    sheetname:
+        Optional worksheet name prefix.
+
+    Returns
+    -------
+    str
+        Excel A1 reference such as ``'Sheet1'!A1:AA10``.
     """
     r_start = "" if row_start is None else str(row_start + 1)
     r_end = "" if row_end is None else str(row_end + 1)
@@ -237,7 +312,19 @@ def range_to_py(range_str: str) -> list[list[int | None]]:
 
 
 def fill_none(values: Collection[int | None], fallback: Collection[int | None]) -> list[int | None]:
-    """Replace None elements in *values* with corresponding elements from *fallback*."""
+    """Replace ``None`` elements in *values* with corresponding elements from *fallback*.
+
+    Parameters
+    ----------
+    values:
+        Primary sequence that may contain ``None`` placeholders.
+    fallback:
+        Fallback sequence supplying default values at matching positions.
+
+    Returns
+    -------
+    list[int | None]
+    """
     val_list = list(values)
     fb_list = list(fallback)
     return [fb_list[i] if val_list[i] is None else val_list[i] for i in range(len(val_list))]

@@ -42,6 +42,24 @@ class Sheet:
         theme: str | Theme | None = None,
         **kwargs: Any,
     ) -> None:
+        """Create and register a new worksheet on an ``xlsxwriter`` workbook.
+
+        Parameters
+        ----------
+        pdwriter:
+            Parent :class:`~pdexcel.writer.ExcelWriter`, ``pandas.ExcelWriter``, existing
+            :class:`Sheet`/:class:`Table`/:class:`Chart`, or an output file path.
+        sheetname:
+            Worksheet tab name; auto-generated (``Sheet1``, ``Sheet2``, ...) when ``None``.
+        df:
+            Optional initial ``DataFrame`` or ``Series`` to write immediately via :meth:`add_table`.
+        table_name, index, tbl_style, width, dicformat:
+            Forwarded to :meth:`add_table` when *df* is provided.
+        theme:
+            Optional sheet-level theme override; inherits parent writer's theme when ``None``.
+        **kwargs:
+            Additional keyword arguments forwarded to :meth:`add_table` when *df* is provided.
+        """
         from pdexcel.chart import Chart as ChartCls
         from pdexcel.writer import ExcelWriter as ExcelWriterCls
 
@@ -188,7 +206,28 @@ class Sheet:
         start_loc: Sequence[int | None] | CellRange | None = None,
         row_space: int = 1,
     ) -> CellRange:
-        """Insert a banner title (and optional subtitle) tracked by the layout manager."""
+        """Insert a banner title (and optional subtitle) tracked by the layout manager.
+
+        Parameters
+        ----------
+        title:
+            Main title text.
+        subtitle:
+            Optional secondary subtitle line rendered directly beneath the title.
+        span_cols:
+            Number of columns merged across for the banner (default ``8``).
+        title_format, subtitle_format:
+            Optional ``xlsxwriter`` format overrides merged over the active theme.
+        start_loc:
+            Optional explicit anchor ``(row, col)`` or :class:`CellRange`; auto-placed when ``None``.
+        row_space:
+            Blank rows reserved below the banner.
+
+        Returns
+        -------
+        CellRange
+            Occupied bounding range of the title banner.
+        """
         width_cols = max(1, int(span_cols))
         height_rows = 2 if subtitle else 1
         row, col = self._resolve_block_origin(start_loc, height_rows, width_cols, row_space)
@@ -233,7 +272,28 @@ class Sheet:
         start_loc: Sequence[int | None] | CellRange | None = None,
         row_space: int = 1,
     ) -> CellRange:
-        """Insert a wrapped note/callout box tracked by the layout manager."""
+        """Insert a wrapped note/callout box tracked by the layout manager.
+
+        Parameters
+        ----------
+        text:
+            Text content (supports newlines).
+        width_cols:
+            Number of columns merged horizontally for the note box.
+        height_rows:
+            Number of rows merged vertically; estimated automatically from *text* when ``None``.
+        text_format:
+            Optional ``xlsxwriter`` format overrides merged over the active theme.
+        start_loc:
+            Optional explicit anchor; auto-placed when ``None``.
+        row_space:
+            Blank rows reserved below the block.
+
+        Returns
+        -------
+        CellRange
+            Occupied bounding range of the text block.
+        """
         w_cols = max(1, int(width_cols))
         if height_rows is None:
             line_count = max(1, len(text.splitlines()))
@@ -273,8 +333,25 @@ class Sheet:
     ) -> CellRange:
         """Insert a horizontal row of styled KPI cards tracked by the layout manager.
 
-        Each item can be a dict with keys ``label``, ``value``, optional ``num_format``,
-        ``delta``, ``delta_positive`` (bool), or a 2/3-tuple ``(label, value[, delta])``.
+        Parameters
+        ----------
+        items:
+            Sequence of KPI descriptors. Each item may be a dict with keys ``label``, ``value``,
+            optional ``num_format``, ``delta``, ``delta_positive`` (bool), or a 2/3-tuple
+            ``(label, value[, delta])``.
+        card_width:
+            Number of worksheet columns spanned by each KPI card.
+        card_gap:
+            Number of blank columns separating adjacent KPI cards.
+        start_loc:
+            Optional explicit anchor; auto-placed when ``None``.
+        row_space:
+            Blank rows reserved below the KPI row.
+
+        Returns
+        -------
+        CellRange
+            Occupied bounding range covering the entire KPI card strip.
         """
         if not items:
             raise ValueError("add_kpi requires at least one KPI item.")
@@ -370,7 +447,35 @@ class Sheet:
         col_space: int = 1,
         name: str = "image.png",
     ) -> CellRange:
-        """Insert a PNG/JPEG/GIF image from file path or ``BytesIO`` with collision-free placement."""
+        """Insert a PNG/JPEG/GIF image from file path or ``BytesIO`` with collision-free placement.
+
+        Parameters
+        ----------
+        image:
+            Path to an image file on disk or an in-memory ``io.BytesIO`` stream.
+        start_loc:
+            Optional explicit anchor; auto-placed via :class:`LayoutManager` when ``None``.
+        width, height:
+            Target pixel dimensions (automatically converted into ``x_scale`` / ``y_scale``
+            when image header dimensions can be detected).
+        x_scale, y_scale:
+            Explicit scale factors (default ``1.0``).
+        x_offset, y_offset:
+            Pixel offsets from the anchor cell.
+        url:
+            Optional clickable hyperlink attached to the image.
+        placement:
+            ``'right'`` (default, stacks in the chart column) or ``'below'`` (stacks under tables).
+        row_space, col_space:
+            Blank rows/columns separating adjacent elements.
+        name:
+            Filename hint used by ``xlsxwriter`` when *image* is an ``io.BytesIO`` stream.
+
+        Returns
+        -------
+        CellRange
+            Estimated bounding range occupied by the image.
+        """
         detected = read_image_dimensions(image)
         eff_x_scale = float(x_scale)
         eff_y_scale = float(y_scale)
@@ -460,7 +565,61 @@ class Sheet:
         avoid_overlap: bool = True,
         **kwargs: Any,
     ) -> Table:
-        """Write a DataFrame or Series as a formatted :class:`~pdexcel.table.Table` on this sheet."""
+        """Write a DataFrame or Series as a formatted :class:`~pdexcel.table.Table` on this sheet.
+
+        Parameters
+        ----------
+        df:
+            Data to write (supports ``DataFrame``, ``Series``, MultiIndex rows, and MultiIndex columns).
+        table_name:
+            Optional title and registry key for the table.
+        index:
+            If ``True`` (default), include the DataFrame index columns.
+        start_loc:
+            Explicit top-left anchor ``(row, col)``, ``(row, None, col, None)``, or :class:`CellRange`.
+            Auto-placed via :class:`LayoutManager` when ``None``.
+        tbl_style:
+            Excel Table style name (default ``'Table Style Medium 6'`` or theme default),
+            or ``False`` to write plain cells without an Excel ListObject table wrapper.
+        total_func:
+            Mapping of column names to Excel total row specs, e.g.
+            ``{'Quarter': {'total_string': 'Total'}, 'Sales': {'total_function': 'sum'}}``.
+        tbl_pars:
+            Extra options passed to ``xlsxwriter.worksheet.add_table``.
+        row_space, col_space:
+            Blank rows/columns reserved around the table in the layout manager.
+        width:
+            Column width mode: ``'auto'``, fixed numeric scalar, per-column ``{col: width}`` dict,
+            or ``None`` to skip setting column widths.
+        dicformat, dicformat_header, col_formats, index_format:
+            Cell-level ``xlsxwriter`` format dicts for data cells, headers, specific columns, and index.
+        show_tablename:
+            Whether to render a merged title banner row above the table (defaults to ``table_name is not None``).
+        na_rep, inf_rep:
+            Optional display placeholders for missing values and ``±inf``.
+        merge_index:
+            If ``True`` (default), vertically merge repeated outer labels in a MultiIndex row index.
+        auto_format:
+            If ``True``, infer default ``num_format`` from column dtypes (e.g. ``#,##0``, ``#,##0.00``).
+        formula_columns:
+            Column labels whose leading-``=`` strings (or ``(formula, cached_value)`` tuples) are
+            written as live Excel formulas.
+        url_columns:
+            Column labels whose URLs (or ``(url, display_text)`` tuples) are written as clickable hyperlinks.
+        header_height, row_height:
+            Header height (``'auto'`` or points) and optional uniform data row height in points.
+        maxwidth:
+            Maximum column width cap when auto-fitting.
+        direction:
+            ``'vertical'`` (default) or ``'horizontal'`` side-by-side table placement.
+        avoid_overlap:
+            If ``True``, automatically avoid colliding with previously placed charts, tables, or blocks.
+
+        Returns
+        -------
+        Table
+            The created :class:`~pdexcel.table.Table` instance.
+        """
         if not isinstance(df, (DataFrame, Series)):
             raise TypeError(
                 f"The argument 'df' must be a pandas DataFrame or Series, got {type(df).__name__}"
@@ -560,7 +719,20 @@ class Sheet:
     # Worksheet view, print delivery & formatting helpers
     # ------------------------------------------------------------------
     def freeze_panes(self, row: int, col: int = 0) -> Sheet:
-        """Freeze worksheet panes above *row* and to the left of *col*."""
+        """Freeze worksheet panes above *row* and to the left of *col*.
+
+        Parameters
+        ----------
+        row:
+            0-indexed row below the frozen horizontal split.
+        col:
+            0-indexed column to the right of the frozen vertical split.
+
+        Returns
+        -------
+        Sheet
+            ``self`` for method chaining.
+        """
         self.worksheet.freeze_panes(row, col)
         return self
 
@@ -587,7 +759,28 @@ class Sheet:
         repeat_cols: int | tuple[int, int] | None = None,
         margins: Mapping[str, float] | None = None,
     ) -> Sheet:
-        """Configure print/PDF layout options (landscape, fit-to-page, headers/footers, repeat rows)."""
+        """Configure print/PDF layout options (orientation, fit-to-page, headers/footers, repeat rows).
+
+        Parameters
+        ----------
+        landscape:
+            ``True`` for landscape orientation, ``False`` for portrait.
+        paper_size:
+            Excel paper size code (``9`` = A4, ``1`` = US Letter), or ``None`` to leave default.
+        fit_to_width, fit_to_height:
+            Target pages wide/tall when scaling to fit (e.g. ``fit_to_width=1, fit_to_height=0``).
+        header, footer:
+            Excel print header/footer format strings (e.g. ``'&RPage &P of &N'``).
+        repeat_rows, repeat_cols:
+            0-indexed row/column index (or ``(first, last)`` tuple) repeated on every printed page.
+        margins:
+            Optional dict of page margins in inches (``left``, ``right``, ``top``, ``bottom``).
+
+        Returns
+        -------
+        Sheet
+            ``self`` for method chaining.
+        """
         if landscape:
             self.worksheet.set_landscape()
         else:
@@ -649,7 +842,20 @@ class Sheet:
         return self
 
     def protect(self, password: str = "", options: Mapping[str, Any] | None = None) -> Sheet:
-        """Protect the worksheet against unintended edits."""
+        """Protect the worksheet against unintended edits.
+
+        Parameters
+        ----------
+        password:
+            Optional protection password string.
+        options:
+            Optional ``xlsxwriter`` worksheet protection flags dict.
+
+        Returns
+        -------
+        Sheet
+            ``self`` for method chaining.
+        """
         self.worksheet.protect(password, dict(options) if options is not None else None)
         return self
 
@@ -661,7 +867,24 @@ class Sheet:
         width: float | None = None,
         axis: int | str = 0,
     ) -> Sheet:
-        """Format rows (``axis=0``/``'row'``) or columns (``axis=1``/``'column'``)."""
+        """Format whole rows (``axis=0``/``'row'``) or columns (``axis=1``/``'column'``).
+
+        Parameters
+        ----------
+        start, end:
+            0-indexed inclusive start and end row/column numbers.
+        dicformat:
+            Optional ``xlsxwriter`` format dict or :class:`Format` object.
+        width:
+            Row height (for rows) or column width (for columns).
+        axis:
+            ``0``/``'row'`` for rows, or ``1``/``'column'`` for columns.
+
+        Returns
+        -------
+        Sheet
+            ``self`` for method chaining.
+        """
         fm = self.formats.get(dicformat) if dicformat is not None else None
         for idx in range(start, end + 1):
             if axis in (0, "row"):

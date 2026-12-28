@@ -22,7 +22,22 @@ def estimate_chart_grid_size(
     width: float | None = None,
     height: float | None = None,
 ) -> tuple[int, int]:
-    """Estimate ``(rows, cols)`` occupied by a chart or image using only public dimensions."""
+    """Estimate ``(rows, cols)`` occupied by a chart or image using only public dimensions.
+
+    Parameters
+    ----------
+    x_scale, y_scale:
+        Horizontal and vertical scale multipliers applied to the base pixel dimensions.
+    x_offset, y_offset:
+        Additional pixel offsets from the anchor cell.
+    width, height:
+        Explicit base pixel dimensions (defaults to 480×288 px when ``None``).
+
+    Returns
+    -------
+    tuple[int, int]
+        Estimated ``(row_count, col_count)`` footprint.
+    """
     base_w = float(width) if width is not None else DEFAULT_CHART_WIDTH_PX
     base_h = float(height) if height is not None else DEFAULT_CHART_HEIGHT_PX
     pixel_w = base_w * float(x_scale) + float(x_offset)
@@ -36,6 +51,13 @@ class LayoutManager:
     """Tracks occupied rectangles on a worksheet and computes collision-free origins."""
 
     def __init__(self, default_chart_col: int = 2) -> None:
+        """Initialize an empty worksheet layout tracker.
+
+        Parameters
+        ----------
+        default_chart_col:
+            Default 0-indexed column where charts begin when no tables exist yet.
+        """
         self.block_regions: list[CellRange] = []
         self.table_regions: list[CellRange] = []
         self.chart_regions: list[CellRange] = []
@@ -78,7 +100,22 @@ class LayoutManager:
         row_space: int = 1,
         avoid_overlap: bool = True,
     ) -> tuple[int, int]:
-        """Compute ``(row, col)`` for a full-width report block (title, KPI row, note box)."""
+        """Compute ``(row, col)`` for a full-width report block (title, KPI row, note box).
+
+        Parameters
+        ----------
+        height, width:
+            Block dimensions in worksheet rows and columns.
+        row_space:
+            Blank rows to leave between colliding regions.
+        avoid_overlap:
+            If ``True``, shift downward until no existing region intersects the candidate block.
+
+        Returns
+        -------
+        tuple[int, int]
+            0-indexed ``(row, col)`` top-left anchor.
+        """
         h = max(1, height)
         w = max(1, width)
         row = self._next_table_row
@@ -102,7 +139,24 @@ class LayoutManager:
         direction: str = "vertical",
         avoid_overlap: bool = True,
     ) -> tuple[int, int]:
-        """Compute ``(row, col)`` for the next table."""
+        """Compute ``(row, col)`` for the next table.
+
+        Parameters
+        ----------
+        height, width:
+            Estimated table footprint in rows and columns.
+        row_space, col_space:
+            Blank rows/columns separating adjacent objects.
+        direction:
+            ``'vertical'`` (stack downward, default) or ``'horizontal'`` (place side-by-side).
+        avoid_overlap:
+            If ``True``, resolve collisions against existing tables, charts, blocks, and images.
+
+        Returns
+        -------
+        tuple[int, int]
+            0-indexed ``(row, col)`` top-left anchor.
+        """
         h = max(1, height)
         w = max(1, width)
 
@@ -147,7 +201,26 @@ class LayoutManager:
         table_range: CellRange | None = None,
         avoid_overlap: bool = True,
     ) -> tuple[int, int]:
-        """Compute ``(row, col)`` for the next chart or floating image."""
+        """Compute ``(row, col)`` for the next chart or floating image.
+
+        Parameters
+        ----------
+        rows, cols:
+            Estimated grid footprint in rows and columns.
+        row_space, col_space:
+            Blank rows/columns separating adjacent objects.
+        placement:
+            ``'right'`` / ``'auto'`` (to the right of tables) or ``'below'`` (under *table_range*).
+        table_range:
+            Reference table bounding box used when ``placement='below'``.
+        avoid_overlap:
+            If ``True``, shift downward until collision-free.
+
+        Returns
+        -------
+        tuple[int, int]
+            0-indexed ``(row, col)`` top-left anchor.
+        """
         h = max(1, rows)
         w = max(1, cols)
 
@@ -184,7 +257,17 @@ class LayoutManager:
         row_space: int = 1,
         advance_chart_row: bool = True,
     ) -> None:
-        """Record a placed report block (title/KPI/note) and advance flow cursors below it."""
+        """Record a placed report block (title/KPI/note) and advance flow cursors below it.
+
+        Parameters
+        ----------
+        region:
+            Occupied :class:`CellRange` of the block.
+        row_space:
+            Blank rows reserved beneath the block.
+        advance_chart_row:
+            When ``True`` and no tables/charts exist yet, also align the chart start row below *region*.
+        """
         self.block_regions.append(region)
         next_row = region.row_end + row_space + 1
         self._next_table_row = max(self._next_table_row, next_row)
@@ -198,7 +281,15 @@ class LayoutManager:
         row_space: int = 1,
         col_space: int = 1,
     ) -> None:
-        """Record a placed table rectangle and advance cursors."""
+        """Record a placed table rectangle and advance table/chart cursors.
+
+        Parameters
+        ----------
+        region:
+            Occupied :class:`CellRange` of the table.
+        row_space, col_space:
+            Blank rows/columns reserved below and to the right of the table.
+        """
         self.table_regions.append(region)
         self._next_table_row = max(self._next_table_row, region.row_end + row_space + 1)
         self._max_table_col = max(self._max_table_col, region.col_end)
@@ -210,7 +301,15 @@ class LayoutManager:
         *,
         row_space: int = 1,
     ) -> None:
-        """Record a placed chart rectangle and advance the chart row cursor."""
+        """Record a placed chart rectangle and advance the chart row cursor.
+
+        Parameters
+        ----------
+        region:
+            Occupied :class:`CellRange` of the chart.
+        row_space:
+            Blank rows reserved beneath the chart.
+        """
         self.chart_regions.append(region)
         self._next_chart_row = max(self._next_chart_row, region.row_end + row_space + 1)
 
@@ -221,7 +320,17 @@ class LayoutManager:
         row_space: int = 1,
         placement: str = "right",
     ) -> None:
-        """Record a placed image rectangle and advance the matching cursor."""
+        """Record a placed image rectangle and advance the matching cursor.
+
+        Parameters
+        ----------
+        region:
+            Occupied :class:`CellRange` of the image.
+        row_space:
+            Blank rows reserved beneath the image.
+        placement:
+            ``'below'`` advances the table cursor; ``'right'`` advances the chart cursor.
+        """
         self.image_regions.append(region)
         if placement == "below":
             self._next_table_row = max(self._next_table_row, region.row_end + row_space + 1)

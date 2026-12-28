@@ -107,6 +107,43 @@ class Table:
         row_height: float | None = None,
         **kwargs: Any,
     ) -> None:
+        """Render a pandas ``DataFrame`` or ``Series`` onto a worksheet as a formatted table.
+
+        Parameters
+        ----------
+        df:
+            Input ``DataFrame`` or ``Series`` (supports single-level and MultiIndex rows/columns).
+        table_name:
+            Title text and registry identifier for the table.
+        index:
+            If ``True`` (default), write the DataFrame index columns.
+        loc_table:
+            Top-left anchor ``(row, col)``, ``(row, None, col, None)``, or :class:`CellRange`.
+        sheet:
+            Target :class:`~pdexcel.sheet.Sheet`; if ``None``, creates a detached geometry-only Table.
+        show_tablename:
+            If ``True``, render a merged title banner row above the table header.
+        tbl_style:
+            Excel Table style name (e.g. ``'Table Style Medium 6'``), or ``False`` for plain cells.
+        total_func:
+            Mapping of column names to Excel total row options (``total_string`` / ``total_function``).
+            Standard functions (``sum``, ``average``, ``min``, ``max``, ``count``) also populate
+            cached ``total_value`` automatically for previewers and PDF exports.
+        tbl_pars:
+            Extra options passed to ``xlsxwriter.worksheet.add_table``.
+        merge_format, dicformat, dicformat_header, col_formats, index_format:
+            Cell-level ``xlsxwriter`` format dicts for title, data, headers, specific columns, and index.
+        na_rep, inf_rep:
+            Optional replacement strings for missing values and ``±inf``.
+        merge_index:
+            If ``True`` (default), vertically merge repeated outer labels in MultiIndex rows.
+        auto_format:
+            If ``True``, infer default ``num_format`` from column dtypes.
+        formula_columns, url_columns:
+            Column names containing live Excel formulas or clickable URLs.
+        header_height, row_height:
+            Header row height (``'auto'`` or points) and optional data row height in points.
+        """
         self.table_name: str | None = table_name
         self.show_tablename: bool = bool(show_tablename)
         self.index: bool = bool(index)
@@ -651,7 +688,19 @@ class Table:
         *,
         include_header: bool = False,
     ) -> CellRange | None:
-        """Return an immutable :class:`CellRange` for the table index (or None if ``index=False``)."""
+        """Return an immutable :class:`CellRange` for the table index (or ``None`` if ``index=False``).
+
+        Parameters
+        ----------
+        level:
+            0-based MultiIndex level, or ``None`` to span all index columns.
+        include_header:
+            If ``True``, start at the bottom header row; otherwise start at the first data row.
+
+        Returns
+        -------
+        CellRange | None
+        """
         if self.n_index_cols == 0 or len(self.df) == 0:
             return None
         row_start = self.header_row_end if include_header else self.data_row_start
@@ -678,7 +727,19 @@ class Table:
         *,
         include_header: bool = False,
     ) -> CellRange:
-        """Return the :class:`CellRange` for a single column's values (and optional header)."""
+        """Return the :class:`CellRange` for a single column's values (and optional header).
+
+        Parameters
+        ----------
+        column_name:
+            Column label in ``self.df.columns`` (including MultiIndex tuples).
+        include_header:
+            If ``True``, include the leaf header cell in the returned range.
+
+        Returns
+        -------
+        CellRange
+        """
         pos = self._find_column_positions(column_name)[0]
         return self.column_range_by_pos(pos, include_header=include_header)
 
@@ -688,7 +749,19 @@ class Table:
         *,
         include_header: bool = False,
     ) -> CellRange:
-        """Return the :class:`CellRange` for a value column by its 0-based DataFrame position."""
+        """Return the :class:`CellRange` for a value column by its 0-based DataFrame position.
+
+        Parameters
+        ----------
+        col_pos:
+            0-based column index in ``self.df.columns``.
+        include_header:
+            If ``True``, include the leaf header cell in the returned range.
+
+        Returns
+        -------
+        CellRange
+        """
         if col_pos < 0 or col_pos >= len(self.value_ranges):
             raise IndexError(
                 f"Column position {col_pos} out of range for {len(self.value_ranges)} columns."
@@ -711,8 +784,20 @@ class Table:
     ) -> str:
         """Return the Excel range string of the index column(s).
 
-        For backwards compatibility, ``if_header=True`` skips the header row (returns data cells
-        only), while ``if_header=False`` includes the header row.
+        Parameters
+        ----------
+        level:
+            0-based MultiIndex level, sequence of levels, or ``None`` for all index columns.
+        if_sheetname:
+            If ``True``, prefix with the quoted worksheet name.
+        if_header:
+            For backwards compatibility, ``True`` skips the header row (returns data cells only),
+            while ``False`` includes the header row.
+
+        Returns
+        -------
+        str
+            Excel A1 range reference (or ``''`` when ``index=False``).
         """
         if self.n_index_cols == 0:
             return ""
@@ -740,7 +825,26 @@ class Table:
         if_value: bool = True,
         if_sheetname: bool = False,
     ) -> str:
-        """Return Excel range string(s) for selected value column(s)."""
+        """Return Excel A1 range string(s) for selected value column(s).
+
+        Parameters
+        ----------
+        column_name:
+            Single column label or sequence of labels (raises ``KeyError`` if missing).
+        column_i:
+            0-based column position or sequence of positions (used when *column_name* is ``None``).
+        if_columnname:
+            Include the leaf header row in the returned reference.
+        if_value:
+            Include data rows in the returned reference.
+        if_sheetname:
+            If ``True``, prefix references with the quoted worksheet name.
+
+        Returns
+        -------
+        str
+            Comma-joined Excel A1 reference string.
+        """
         if not if_columnname and not if_value:
             raise ValueError(
                 "At least one of `if_columnname` or `if_value` must be True."
@@ -807,7 +911,22 @@ class Table:
         columns: Any = None,
         **kwargs: Any,
     ) -> Table:
-        """Apply cell formatting to this table's data cells (or specific columns)."""
+        """Apply cell formatting to this table's data cells (or specific columns).
+
+        Parameters
+        ----------
+        dicformat:
+            ``xlsxwriter`` format dictionary (e.g. ``{'num_format': '0.00%'}``).
+        columns:
+            Optional single column label or list of labels; applies to all value columns when ``None``.
+        **kwargs:
+            Additional format properties merged on top of *dicformat*.
+
+        Returns
+        -------
+        Table
+            ``self`` for method chaining.
+        """
         if self.sheet is None:
             return self
         update_dict: dict[str, Any] = {}
@@ -885,7 +1004,22 @@ class Table:
         color: str = "#4E79A7",
         **kwargs: Any,
     ) -> Table:
-        """Add Excel data bars to selected or all value columns."""
+        """Add Excel data bars to selected or all value columns.
+
+        Parameters
+        ----------
+        columns:
+            Column label, list of labels, or ``None`` for all value columns.
+        color:
+            Bar hex fill color (default ``'#4E79A7'``).
+        **kwargs:
+            Extra ``xlsxwriter`` ``data_bar`` options (e.g. ``bar_solid=True``).
+
+        Returns
+        -------
+        Table
+            ``self`` for method chaining.
+        """
         opts = {"type": "data_bar", "bar_color": color, **kwargs}
         return self.add_conditional_format(columns=columns, **opts)
 
@@ -898,7 +1032,20 @@ class Table:
         max_color: str = "#63BE7B",
         **kwargs: Any,
     ) -> Table:
-        """Add a 3-color gradient scale to selected or all value columns."""
+        """Add a 3-color gradient scale to selected or all value columns.
+
+        Parameters
+        ----------
+        columns:
+            Column label, list of labels, or ``None`` for all value columns.
+        min_color, mid_color, max_color:
+            Hex colors for minimum, midpoint, and maximum values.
+
+        Returns
+        -------
+        Table
+            ``self`` for method chaining.
+        """
         opts = {
             "type": "3_color_scale",
             "min_color": min_color,
@@ -914,7 +1061,20 @@ class Table:
         *,
         format: Mapping[str, Any] | None = None,
     ) -> Table:
-        """Highlight the maximum value (top 1) in each selected column."""
+        """Highlight the maximum value (top 1) in each selected column.
+
+        Parameters
+        ----------
+        columns:
+            Column label, list of labels, or ``None`` for all value columns.
+        format:
+            Optional ``xlsxwriter`` format dict (defaults to green bold highlight).
+
+        Returns
+        -------
+        Table
+            ``self`` for method chaining.
+        """
         fmt = dict(_HIGHLIGHT_MAX_FORMAT) if format is None else dict(format)
         target_cols = self.columns_df if columns is None else self._normalize_column_list(columns)
         for col in target_cols:
@@ -927,7 +1087,20 @@ class Table:
         *,
         format: Mapping[str, Any] | None = None,
     ) -> Table:
-        """Highlight the minimum value (bottom 1) in each selected column."""
+        """Highlight the minimum value (bottom 1) in each selected column.
+
+        Parameters
+        ----------
+        columns:
+            Column label, list of labels, or ``None`` for all value columns.
+        format:
+            Optional ``xlsxwriter`` format dict (defaults to red bold highlight).
+
+        Returns
+        -------
+        Table
+            ``self`` for method chaining.
+        """
         fmt = dict(_HIGHLIGHT_MIN_FORMAT) if format is None else dict(format)
         target_cols = self.columns_df if columns is None else self._normalize_column_list(columns)
         for col in target_cols:
@@ -943,7 +1116,24 @@ class Table:
         format: Mapping[str, Any] | None = None,
         **kwargs: Any,
     ) -> Table:
-        """Highlight cells satisfying a numeric/comparison rule (e.g. ``criteria='<', value=0``)."""
+        """Highlight cells satisfying a comparison rule (e.g. ``criteria='<', value=0``).
+
+        Parameters
+        ----------
+        columns:
+            Column label, list of labels, or ``None`` for all value columns.
+        criteria:
+            Comparison operator (``'>'``, ``'<'``, ``'>='``, ``'<='``, ``'=='``, ``'!='``, ``'between'``).
+        value:
+            Threshold value compared against cell contents.
+        format:
+            Optional ``xlsxwriter`` highlight format dict.
+
+        Returns
+        -------
+        Table
+            ``self`` for method chaining.
+        """
         fmt = dict(_HIGHLIGHT_MAX_FORMAT) if format is None else dict(format)
         opts = {
             "type": "cell",
@@ -1041,7 +1231,22 @@ class Table:
         width: str | int | float | Mapping[Any, int | float] | None = None,
         maxwidth: float = 40.0,
     ) -> Table:
-        """Set worksheet column widths (``'auto'``, numeric scalar, or ``{col_name: width}`` dict)."""
+        """Set worksheet column widths for this table.
+
+        Parameters
+        ----------
+        width:
+            ``'auto'`` to compute Unicode-aware widths from headers and values, a numeric scalar
+            for uniform data-column width, a ``{col_name: width}`` dict for per-column overrides,
+            or ``None`` to leave widths unchanged.
+        maxwidth:
+            Upper bound (in Excel character units) when auto-fitting columns.
+
+        Returns
+        -------
+        Table
+            ``self`` for method chaining.
+        """
         if width is None or self.sheet is None:
             return self
 
@@ -1098,7 +1303,45 @@ class Table:
         insert: bool = True,
         **kwargs: Any,
     ) -> Chart:
-        """Create and attach a :class:`~pdexcel.chart.Chart` linked to this table."""
+        """Create and attach a :class:`~pdexcel.chart.Chart` linked to this table.
+
+        Parameters
+        ----------
+        loc_chart:
+            Explicit anchor ``(row, col)``, ``(row, None, col, None)``, or :class:`CellRange`;
+            auto-placed collision-free via :class:`LayoutManager` when ``None``.
+        chart_name:
+            Logical chart name (also used as chart title unless ``title`` is given in *kwargs*).
+        index_col:
+            Categories source: ``True`` (table index), ``False`` (none), column label, or column index.
+        chart_col:
+            Column label or list of labels to plot; ``None`` plots all data columns.
+        chart_type:
+            Excel chart type (default ``'line'``).
+        chart_style:
+            Optional Excel built-in chart style ID (1–48).
+        y_axis_name:
+            Y-axis title string or axis options dict.
+        legend_pars:
+            ``None`` (bottom), ``False`` (hidden), or dict of legend options.
+        series_pars:
+            Extra options merged into each ``add_series`` call.
+        colormap:
+            Built-in palette name, matplotlib colormap name, or custom hex color list.
+        row_space, col_space:
+            Blank rows/columns reserved around the placed chart.
+        placement:
+            ``'right'`` (default, to the right of tables) or ``'below'`` (under this table).
+        data_labels:
+            ``True`` for default data labels or an ``xlsxwriter`` data_labels dict.
+        insert:
+            Set ``False`` when creating a secondary chart to merge via :meth:`Chart.combine`.
+
+        Returns
+        -------
+        Chart
+            The created :class:`~pdexcel.chart.Chart` instance.
+        """
         if self.sheet is None:
             raise RuntimeError("Cannot add a chart to a detached Table (sheet is None).")
 

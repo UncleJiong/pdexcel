@@ -135,6 +135,17 @@ class ColorMap:
     """Cycling color provider supporting built-in palettes, hex lists, and optional matplotlib colormaps."""
 
     def __init__(self, cmap: str | Sequence[str] | None = None, n_samples: int = 10) -> None:
+        """Initialize a cycling color sequence.
+
+        Parameters
+        ----------
+        cmap:
+            ``None`` for the default Office palette, a built-in palette name (e.g. ``'tableau'``),
+            a matplotlib colormap name (e.g. ``'viridis'``, requires optional ``matplotlib``),
+            or an explicit sequence of hex color strings.
+        n_samples:
+            Number of evenly spaced colors to sample when *cmap* is a continuous matplotlib colormap.
+        """
         if cmap is None:
             self.colors: list[str] = list(BUILTIN_PALETTES["default"])
         elif isinstance(cmap, str):
@@ -185,6 +196,7 @@ class FormatRegistry:
     """Per-workbook cache for :class:`xlsxwriter.format.Format` instances."""
 
     def __init__(self, workbook: Any) -> None:
+        """Create a format cache bound to an ``xlsxwriter`` *workbook*."""
         self._workbook = workbook
         self._cache: dict[Any, Format] = {}
 
@@ -240,7 +252,24 @@ def suggest_column_width(
     padding: float = 2.0,
     existing_width: float | None = None,
 ) -> float:
-    """Calculate a safe suggested Excel column width from cell values."""
+    """Calculate a safe suggested Excel column width from cell values.
+
+    Parameters
+    ----------
+    values:
+        Iterable of cell/header values in the column.
+    min_width, max_width:
+        Lower and upper bounds in Excel character units.
+    padding:
+        Extra character width added beyond the longest cell value.
+    existing_width:
+        Previously assigned column width on the worksheet; the result never shrinks below it.
+
+    Returns
+    -------
+    float
+        Suggested Excel column width.
+    """
     max_len = 0
     for val in values:
         w = display_width(val)
@@ -261,8 +290,21 @@ def sanitize_cell_value(
 ) -> tuple[Any, str | None]:
     """Normalize a pandas/numpy/Python scalar for direct ``xlsxwriter.worksheet.write``.
 
-    Returns ``(normalized_value, kind)`` where ``kind`` is one of:
-    ``"blank"``, ``"datetime"``, ``"date"``, ``"time"``, ``"timedelta"``, ``"scalar"``.
+    Parameters
+    ----------
+    value:
+        Raw scalar or object value extracted from a pandas ``DataFrame`` or ``Series``.
+    na_rep:
+        Optional string replacement for missing values (``None``, ``NaN``, ``pd.NA``, ``NaT``).
+        When ``None``, missing values are returned as ``(None, "blank")``.
+    inf_rep:
+        Optional string replacement for positive/negative infinity (negative prefixes ``'-'``).
+
+    Returns
+    -------
+    tuple[Any, str | None]
+        ``(normalized_value, kind)`` where ``kind`` is one of
+        ``"blank"``, ``"datetime"``, ``"date"``, ``"time"``, ``"timedelta"``, or ``"scalar"``.
     """
     if value is None:
         return (na_rep, "scalar") if na_rep is not None else (None, "blank")

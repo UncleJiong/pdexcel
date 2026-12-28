@@ -104,6 +104,40 @@ def to_excel(
       ``to_excel`` opens, writes, and closes the workbook automatically and returns the path/buffer.
     - **Multi-sheet mode** (``multi_sheet=True``): pass a mapping ``{sheet_name: df_or_tables}``
       to export each key onto its own worksheet.
+
+    Parameters
+    ----------
+    writer:
+        Open :class:`~pdexcel.writer.ExcelWriter` / ``pandas.ExcelWriter``, or a file path /
+        ``io.BytesIO`` for one-liner export.
+    tables:
+        A single ``DataFrame``/``Series``, a list/tuple of them, a ``{table_name: df}`` dict,
+        or (when ``multi_sheet=True``) a ``{sheet_name: tables}`` dict.
+    sheet:
+        Target :class:`~pdexcel.sheet.Sheet`, new sheet name, or ``None`` for auto-naming.
+    chart:
+        If ``True``, automatically insert a chart for each non-empty table.
+    chart_type:
+        Chart type string (e.g. ``'line'``, ``'column'``, ``'bar'``, ``'area'``, ``'pie'``).
+    kwargs_sheet, kwargs_table, kwargs_cell, kwargs_chart:
+        Optional keyword dicts forwarded to sheet creation, table creation, cell formatting,
+        and chart creation respectively.
+    multi_sheet:
+        When ``True``, interpret *tables* as ``{sheet_name: tables}`` and create one sheet per key.
+    skip_empty:
+        When ``True`` (default), skip 0-row tables.
+    theme:
+        Optional theme name or :class:`~pdexcel.themes.Theme` (used in one-liner export mode).
+    date_format, datetime_format:
+        Optional default date/datetime formats (used in one-liner export mode).
+    **kwargs:
+        Additional keyword arguments forwarded to :meth:`~pdexcel.sheet.Sheet.add_table`.
+
+    Returns
+    -------
+    Sheet | dict[str, Sheet] | str | os.PathLike | io.BytesIO
+        The target :class:`Sheet` (or ``{sheet_name: Sheet}`` dict) when given an open writer,
+        or the output path/buffer when called in one-liner export mode.
     """
     sheet_opts: dict[str, Any] = dict(kwargs_sheet) if kwargs_sheet is not None else {}
     table_opts: dict[str, Any] = dict(kwargs_table) if kwargs_table is not None else {}
